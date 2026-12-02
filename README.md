@@ -63,7 +63,7 @@ reviewed on its own: it goes along when its photo is deleted.
 The camera of the current photo shows in the top right corner (`Nikon D3200`), except on WhatsApp
 photos, which have none. A camera can be given to a name, so you see whose photo it is: `n` asks for a
 new name (Mario) and gives it the current photo's camera, `a` gives the camera to an existing name (or
-to nobody). Every photo of a named camera then gets a label with the name next to the counter and a
+to nobody), and `D` takes it away again. Every photo of a named camera then gets a label with the name next to the counter and a
 frame in the name's colour, on screen and in the strip; the app picks a distinct colour per name. A
 name can have several cameras. The names and their cameras are kept in
 `%LOCALAPPDATA%\GoogleTakeoutPhotoSift\people.json`, for every batch.
@@ -108,6 +108,7 @@ after a restart.
 |  | `g a` | Album picker: type to filter, Up/Down, Enter to jump |  |
 | **People** | `n` | New name (Mario), and give it the camera of this photo |  |
 |  | `a` | Give the camera of this photo to a name, or to nobody |  |
+|  | `D` | Take the camera of this photo away from its name |  |
 |  | `P` | Group the photos within each album by name (your own first), or back by date |  |
 | **Edit** | `r` | Rotate right 90° |  |
 |  | `l` | Rotate left 90° |  |

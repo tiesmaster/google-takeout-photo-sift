@@ -285,6 +285,22 @@ public partial class MainWindow
         PeopleChanged(CameraStatus(photo, person));
     }
 
+    /// <summary>D: the current photo's camera is no one's any more (a with "nobody" does the same).</summary>
+    private void UnassignCamera()
+    {
+        if (CurrentPhoto is not { } photo)
+            return;
+        if (_people.OfCamera(photo.CameraModel) is not { } owner)
+        {
+            SetStatus(photo.CameraModel is null ? "this photo has no camera"
+                : photo.FromPartnerSharing ? $"{photo.Camera} is nobody's; this photo is Partner's by partner sharing"
+                : $"{photo.Camera} is nobody's already");
+            return;
+        }
+        _people.Assign(photo.CameraModel!, null);
+        PeopleChanged(CameraStatus(photo, null) + $", no longer {owner.Name}'s");
+    }
+
     /// <summary>n: the typed name, new (or the existing one), gets the current photo's camera.</summary>
     private void NewPersonTyped()
     {

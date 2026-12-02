@@ -394,6 +394,9 @@ public partial class MainWindow : Window
                 else if (CurrentPhoto is not null)
                     OpenOverlay(Overlay.Person);
                 break;
+            case Command.UnassignCamera:
+                UnassignCamera();
+                break;
             case Command.GroupPeople:
                 TogglePeopleGrouping();
                 break;
