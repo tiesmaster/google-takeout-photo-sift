@@ -846,7 +846,11 @@ public partial class MainWindow : Window
         if (person is not null)
         {
             PersonPill.Background = PersonBrush(person);
-            PersonPillText.Text = person.Name;
+            // Mario 25/52: their photos in this album, and in the whole batch (not counting deleted ones).
+            var review = _review!;
+            var section = review.Sections[review.SectionIndexOf(photo!)];
+            bool Theirs(Photo p) => !p.Deleted && _people.Of(p) == person;
+            PersonPillText.Text = $"{person.Name} {section.Photos.Count(Theirs)}/{review.Photos.Count(Theirs)}";
             PersonPillText.Foreground = PersonTextBrush(person);
         }
         var brush = photo is null ? null : SourceBrush(photo);
