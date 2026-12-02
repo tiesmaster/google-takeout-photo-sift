@@ -31,15 +31,12 @@ public static class WhatsAppPhotos
 
     /// <summary>
     /// Sets <see cref="Photo.IsWhatsApp"/> on every photo and video, by its primary file, and (from the
-    /// same read) <see cref="Photo.FromPartnerCamera"/> when the camera model is one of
-    /// <paramref name="partnerCameras"/>.
+    /// same read) the photo's <see cref="Photo.Camera"/>.
     /// </summary>
-    public static void Mark(BatchIndex index, IEnumerable<string>? partnerCameras = null,
-        Func<string, ImageTraits?>? read = null, Func<string, VideoInfo>? readVideo = null)
+    public static void Mark(BatchIndex index, Func<string, ImageTraits?>? read = null, Func<string, VideoInfo>? readVideo = null)
     {
         read ??= ReadTraits;
         readVideo ??= VideoInfo.Read;
-        var partner = (partnerCameras ?? []).Select(m => m.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Parallel.ForEach(index.Photos, photo =>
         {
             if (photo.IsVideo)
@@ -49,7 +46,8 @@ public static class WhatsAppPhotos
             }
             var traits = read(photo.Primary.Path);
             photo.IsWhatsApp = traits is { } t && Matches(t);
-            photo.FromPartnerCamera = traits?.Model is { } model && partner.Contains(model.Trim());
+            photo.CameraModel = Cameras.Clean(traits?.Model);
+            photo.Camera = Cameras.Name(traits?.Make, traits?.Model);
         });
     }
 

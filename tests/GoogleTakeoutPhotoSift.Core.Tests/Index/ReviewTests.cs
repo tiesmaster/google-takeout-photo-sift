@@ -32,6 +32,21 @@ public class ReviewTests
     }
 
     [Fact]
+    public void Grouping_puts_each_group_together_by_date_within_its_album()
+    {
+        using var batch = new FakeBatch()
+            .Year("a.jpg", taken: 10).Year("b.jpg", taken: 20).Year("c.jpg", taken: 30).Year("d.jpg", taken: 40)
+            .Album(Trip).File(Trip, "a.jpg", taken: 10).File(Trip, "b.jpg", taken: 20).File(Trip, "c.jpg", taken: 30);
+        var groups = new Dictionary<string, int> { ["a.jpg"] = 2, ["b.jpg"] = 0, ["c.jpg"] = 2, ["d.jpg"] = 1 };
+
+        var review = Review.AlbumFirst(BatchIndex.Load(batch.BatchPath), _ => null, groupOf: p => groups[p.Primary.Name]);
+
+        Assert.Equal(["Photos from 2016/b.jpg", "Photos from 2016/a.jpg", "Photos from 2016/c.jpg", "Photos from 2016/d.jpg"],
+            Names(review));
+        Assert.Equal([Trip, "Loose photos"], review.Sections.Select(s => s.Title));
+    }
+
+    [Fact]
     public void A_photo_in_two_albums_shows_in_the_first_and_lists_the_other()
     {
         using var batch = new FakeBatch()

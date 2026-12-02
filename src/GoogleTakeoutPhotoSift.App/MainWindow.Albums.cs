@@ -16,7 +16,23 @@ public partial class MainWindow
     private static readonly Brush AlbumBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xC8)));
     private static readonly Brush CountBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x8A)));
     private static readonly Brush WhatsAppBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x25, 0xD3, 0x66)));
-    private static readonly Brush PartnerBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xE9, 0x1E, 0x63)));
+
+    // A colour per name: clear and distinct, and none of them the WhatsApp green or the white of the current photo.
+    private static readonly Brush[] PersonBrushes = new[]
+    {
+        Color.FromRgb(0xE9, 0x1E, 0x63), // pink
+        Color.FromRgb(0xFF, 0x98, 0x00), // orange
+        Color.FromRgb(0x00, 0xBC, 0xD4), // cyan
+        Color.FromRgb(0xAB, 0x47, 0xBC), // purple
+        Color.FromRgb(0xFF, 0xEB, 0x3B), // yellow
+        Color.FromRgb(0x21, 0x96, 0xF3), // blue
+        Color.FromRgb(0xCD, 0xDC, 0x39), // lime
+        Color.FromRgb(0xF4, 0x43, 0x36), // red
+        Color.FromRgb(0xA1, 0x88, 0x7F), // brown
+        Color.FromRgb(0x79, 0x86, 0xCB), // indigo
+    }.Select(c => Frozen(new SolidColorBrush(c))).ToArray();
+
+    private static readonly Brush DarkText = Frozen(new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)));
     private static readonly Brush EmptyAlbumBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x55)));
 
     // What the list shows now, so it's only rebuilt when the album or the counts change.

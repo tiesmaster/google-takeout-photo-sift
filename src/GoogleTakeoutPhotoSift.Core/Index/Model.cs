@@ -38,17 +38,14 @@ public sealed class Photo(IReadOnlyList<MediaFile> files)
     /// <summary>Received through WhatsApp, by its file traits: see <see cref="WhatsAppPhotos"/>.</summary>
     public bool IsWhatsApp { get; set; }
 
-    /// <summary>Taken with one of the partner's cameras (settings: <c>partnerCameras</c>).</summary>
-    public bool FromPartnerCamera { get; set; }
+    /// <summary>The EXIF camera model, trimmed (<c>NIKON D3200</c>); names are assigned by it. Null when absent.</summary>
+    public string? CameraModel { get; set; }
+
+    /// <summary>The camera as shown (<c>Nikon D3200</c>), see <see cref="Cameras.Name"/>. Null when absent.</summary>
+    public string? Camera { get; set; }
 
     /// <summary>Its sidecar says partner sharing; only the year folder's sidecar carries the flag.</summary>
     public bool FromPartnerSharing => Files.Any(f => f.FromPartnerSharing);
-
-    /// <summary>
-    /// The partner's photo: shared through Google Photos partner sharing (from 2016), or taken with one
-    /// of her cameras (also before sharing started).
-    /// </summary>
-    public bool IsFromPartner => FromPartnerSharing || FromPartnerCamera;
 
     public override string ToString() => $"{Primary.Folder}/{Primary.Name} (+{CopyCount})";
 }

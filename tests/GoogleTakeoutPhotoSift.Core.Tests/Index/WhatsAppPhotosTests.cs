@@ -26,15 +26,20 @@ public class WhatsAppPhotosTests
         Assert.Equal(expected, WhatsAppPhotos.Matches(new VideoInfo(TimeSpan.FromSeconds(10), width, height)));
 
     [Fact]
-    public void Partner_camera_by_model()
+    public void Mark_sets_the_camera_from_the_same_read()
     {
-        using var batch = new FakeBatch().Year("a.jpg").Year("b.jpg").Year("c.jpg");
+        using var batch = new FakeBatch().Year("a.jpg").Year("b.jpg");
         var index = BatchIndex.Load(batch.BatchPath);
-        var models = new Dictionary<string, string?> { ["a.jpg"] = "GT-I9195", ["b.jpg"] = "iPhone 5", ["c.jpg"] = null };
+        var traits = new Dictionary<string, ImageTraits>
+        {
+            ["a.jpg"] = new("NIKON CORPORATION", true, 4512, 3000, "NIKON D3200\0"),
+            ["b.jpg"] = new(null, false, 1280, 960),
+        };
 
-        WhatsAppPhotos.Mark(index, ["gt-i9195 "], path => new ImageTraits("x", true, 4000, 3000, models[Path.GetFileName(path)]));
+        WhatsAppPhotos.Mark(index, path => traits[Path.GetFileName(path)]);
 
-        Assert.Equal([true, false, false], index.Photos.Select(p => p.IsFromPartner));
+        Assert.Equal(["NIKON D3200", null], index.Photos.Select(p => p.CameraModel));
+        Assert.Equal(["Nikon D3200", null], index.Photos.Select(p => p.Camera));
     }
 
     [Theory]

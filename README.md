@@ -58,13 +58,19 @@ default player. `d` and `z` work as for photos (album copies and
 sidecar included); rotating doesn't. A Live Photo's video (`IMG_1.MOV` next to `IMG_1.JPG`) isn't
 reviewed on its own: it goes along when its photo is deleted.
 
-### Partner photos
+### Cameras and names
 
-Photos your partner shared with you through Google Photos partner sharing carry a flag in their
-sidecar (`googlePhotosOrigin.fromPartnerSharing`). Sharing only started in 2016, so photos taken with
-one of her phones count too: their EXIF camera model is in `partnerCameras` (settings). They stay where
-they are in the order, but get a pink frame, on screen and in the strip, and a "Partner" label next to
-the counter.
+The camera of the current photo shows in the top right corner (`Nikon D3200`), except on WhatsApp
+photos, which have none. A camera can be given to a name, so you see whose photo it is: `n` asks for a
+new name (Mario) and gives it the current photo's camera, `a` gives the camera to an existing name (or
+to nobody). Every photo of a named camera then gets a label with the name next to the counter and a
+frame in the name's colour, on screen and in the strip; the app picks a distinct colour per name. A
+name can have several cameras. The names and their cameras are kept in
+`%LOCALAPPDATA%\GoogleTakeoutPhotoSift\people.json`, for every batch.
+
+"Partner" is there from the start: a photo that came in through Google Photos partner sharing (a
+flag in its sidecar, from 2016) is hers, unless its camera is someone else's. `P` groups the photos
+within each album by name: your own first, then each name's, each by date.
 
 ### WhatsApp photos
 
@@ -100,6 +106,9 @@ after a restart.
 |  | `g w` | First WhatsApp photo (the loose ones, grouped last) |  |
 |  | `W` | WhatsApp photos grouped last, or back between the loose photos by date |  |
 |  | `g a` | Album picker: type to filter, Up/Down, Enter to jump |  |
+| **People** | `n` | New name (Mario), and give it the camera of this photo |  |
+|  | `a` | Give the camera of this photo to a name, or to nobody |  |
+|  | `P` | Group the photos within each album by name (your own first), or back by date |  |
 | **Edit** | `r` | Rotate right 90° |  |
 |  | `l` | Rotate left 90° |  |
 |  | `R` | Rotate 180° |  |
@@ -178,8 +187,7 @@ Optional, in `%LOCALAPPDATA%\GoogleTakeoutPhotoSift\settings.json` (comments all
   "fileCacheMegabytes": 150,
   "showTiming": false,
   "showStrip": true,
-  "stripPerSide": 5,       // thumbnails each side of the current photo
-  "partnerCameras": ["GT-I9195", "SM-A515F"]   // EXIF models of the partner's phones (replaces the built-in list)
+  "stripPerSide": 5        // thumbnails each side of the current photo
 }
 ```
 

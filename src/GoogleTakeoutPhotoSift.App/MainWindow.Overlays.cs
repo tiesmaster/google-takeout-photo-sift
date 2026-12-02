@@ -9,11 +9,13 @@ using System.Windows.Media;
 using Tiesmaster.GoogleTakeoutPhotoSift.Core.Exif;
 using Tiesmaster.GoogleTakeoutPhotoSift.Core.Index;
 using Tiesmaster.GoogleTakeoutPhotoSift.Core.Input;
+using Tiesmaster.GoogleTakeoutPhotoSift.Core.Settings;
 using Group = Tiesmaster.GoogleTakeoutPhotoSift.Core.Input.Group;
 
 namespace Tiesmaster.GoogleTakeoutPhotoSift.App;
 
-// The overlays: help (?), album picker (g a), go to number (:), and the info panel (i).
+// The overlays: help (?), album picker (g a), name picker (a), go to number (:), new name (n), and the
+// info panel (i).
 // A modal overlay gets the keyboard while it's open; Esc closes it.
 public partial class MainWindow
 {
@@ -23,6 +25,8 @@ public partial class MainWindow
         Help,
         Picker,
         GoTo,
+        Person,
+        NewPerson,
     }
 
     private static readonly Brush Dimmed = Frozen(new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88)));
@@ -42,11 +46,18 @@ public partial class MainWindow
                 BuildHelp();
                 HelpOverlay.Visibility = Visibility.Visible;
                 break;
-            case Overlay.Picker:
+            case Overlay.Picker or Overlay.Person:
+                PickerTitle.Text = overlay == Overlay.Picker ? "Go to album" : $"Whose camera is {CurrentPhoto!.Camera}?";
                 PickerFilter.Text = "";
                 FillPicker();
                 PickerOverlay.Visibility = Visibility.Visible;
                 PickerFilter.Focus();
+                break;
+            case Overlay.NewPerson:
+                GoToTitle.Text = CurrentPhoto!.Camera is { } camera && !CurrentPhoto.IsWhatsApp ? $"New name for {camera}" : "New name";
+                GoToBox.Text = "";
+                GoToOverlay.Visibility = Visibility.Visible;
+                GoToBox.Focus();
                 break;
             case Overlay.GoTo:
                 var count = _review!.Photos.Count(p => !p.Deleted);
@@ -82,10 +93,16 @@ public partial class MainWindow
             case Key.Enter when _overlay == Overlay.GoTo:
                 GoToTyped();
                 return true;
+            case Key.Enter when _overlay == Overlay.Person:
+                AssignPicked();
+                return true;
+            case Key.Enter when _overlay == Overlay.NewPerson:
+                NewPersonTyped();
+                return true;
             case Key.Enter or Key.F1 when _overlay == Overlay.Help:
                 CloseOverlay();
                 return true;
-            case Key.Down or Key.Up when _overlay == Overlay.Picker && PickerList.Items.Count > 0:
+            case Key.Down or Key.Up when _overlay is Overlay.Picker or Overlay.Person && PickerList.Items.Count > 0:
                 var next = PickerList.SelectedIndex + (e.Key == Key.Down ? 1 : -1);
                 PickerList.SelectedIndex = Math.Clamp(next, 0, PickerList.Items.Count - 1);
                 PickerList.ScrollIntoView(PickerList.SelectedItem);
@@ -147,10 +164,21 @@ public partial class MainWindow
 
     private void OnPickerFilterChanged(object sender, TextChangedEventArgs e) => FillPicker();
 
-    private void OnPickerDoubleClick(object sender, MouseButtonEventArgs e) => JumpToPicked();
+    private void OnPickerDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_overlay == Overlay.Person)
+            AssignPicked();
+        else
+            JumpToPicked();
+    }
 
     private void FillPicker()
     {
+        if (_overlay == Overlay.Person)
+        {
+            FillPersonPicker();
+            return;
+        }
         if (_review is not { } review)
             return;
         var filter = PickerFilter.Text.Trim();
@@ -192,6 +220,11 @@ public partial class MainWindow
                 SectionBounds(index).First, Dim: false, Current: current == index));
         }
 
+        ShowPickerItems(items, filter);
+    }
+
+    private void ShowPickerItems(List<PickerItem> items, string filter)
+    {
         PickerList.Items.Clear();
         foreach (var item in items)
         {
@@ -216,6 +249,65 @@ public partial class MainWindow
             CloseOverlay();
             GoTo(target, target >= _current ? 1 : -1, repeat: false, Stopwatch.GetTimestamp());
         }
+    }
+
+    // ---- names ----
+
+    /// <summary>a: every name (with its cameras), and nobody; the camera's current owner is selected.</summary>
+    private void FillPersonPicker()
+    {
+        if (CurrentPhoto is not { } photo)
+            return;
+        var filter = PickerFilter.Text.Trim();
+        var compare = CultureInfo.CurrentCulture.CompareInfo;
+        var owner = _people.OfCamera(photo.CameraModel);
+        var items = new List<PickerItem>();
+        for (var i = 0; i < _people.Persons.Count; i++)
+        {
+            var person = _people.Persons[i];
+            if (filter.Length > 0 && compare.IndexOf(person.Name, filter, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) < 0)
+                continue;
+            var cameras = person.Cameras.Count == 0 ? "no cameras yet" : string.Join(", ", person.Cameras);
+            items.Add(new PickerItem($"{person.Name}   ·  {cameras}", i, Dim: false, Current: person == owner));
+        }
+        if (filter.Length == 0)
+            items.Add(new PickerItem("nobody (your own camera)", -1, Dim: true, Current: owner is null));
+        ShowPickerItems(items, filter);
+    }
+
+    private void AssignPicked()
+    {
+        if (PickerList.SelectedItem is not ListBoxItem { Tag: int target } || CurrentPhoto is not { CameraModel: { } model } photo)
+            return;
+        CloseOverlay();
+        var person = target >= 0 ? _people.Persons[target] : null;
+        _people.Assign(model, person);
+        PeopleChanged(CameraStatus(photo, person));
+    }
+
+    /// <summary>n: the typed name, new (or the existing one), gets the current photo's camera.</summary>
+    private void NewPersonTyped()
+    {
+        var name = GoToBox.Text.Trim();
+        CloseOverlay();
+        if (name.Length == 0 || CurrentPhoto is not { } photo)
+            return;
+        var person = _people.Add(name);
+        if (photo.CameraModel is { } model)
+        {
+            _people.Assign(model, person);
+            PeopleChanged(CameraStatus(photo, person));
+        }
+        else
+        {
+            PeopleChanged($"{person.Name} added; this photo has no camera to give it (a gives a camera to a name)");
+        }
+    }
+
+    private string CameraStatus(Photo photo, Person? person)
+    {
+        var count = _review!.Photos.Count(p => !p.Deleted && string.Equals(p.CameraModel, photo.CameraModel, StringComparison.OrdinalIgnoreCase));
+        return $"{photo.Camera} is {(person is null ? "nobody's" : person.Name + "'s")} ({count} photos in this batch)";
     }
 
     // ---- go to number ----
@@ -271,8 +363,8 @@ public partial class MainWindow
             : null);
         Line("EXIF date", info.DateTimeOriginal?.ToString("ddd d MMM yyyy HH:mm:ss", CultureInfo.CurrentCulture));
         Line("Camera", info.Camera);
-        Line("Source", photo.FromPartnerSharing ? "partner sharing (sidecar)"
-            : photo.FromPartnerCamera ? "partner (her camera, see partnerCameras in settings)"
+        Line("Source", _people.OfCamera(photo.CameraModel) is { } owner ? $"{owner.Name} (the camera is theirs)"
+            : photo.FromPartnerSharing ? "partner sharing (sidecar)"
             : !photo.IsWhatsApp ? null
             : photo.IsVideo ? "WhatsApp (at most 640 px)" : "WhatsApp (no camera, no EXIF date, at most 1600 px)");
         if (videoInfo is not null)

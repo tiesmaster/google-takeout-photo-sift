@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _slowTimer;
     private readonly DispatcherTimer _hintTimer;
     private readonly ResumeState _resume = ResumeState.Load();
+    private readonly People _people = People.Load();
     private readonly FileOpQueue _fileOps;
     private readonly VideoStills _stills;
 
@@ -50,6 +51,7 @@ public partial class MainWindow : Window
     private int _current;
     private int _direction = 1;
     private bool _groupWhatsApp = true;
+    private bool _groupPeople;
     private long _whatsAppMs;
     private bool _holding;
     private (string Path, FrameKind Kind)? _shown;
@@ -113,8 +115,10 @@ public partial class MainWindow : Window
         var copies = _review!.Photos.Sum(p => p.CopyCount);
         var undo = _deletions!.UndoStack.Count;
         var videoCount = _review!.Photos.Count(p => p.IsVideo);
+        var named = _review.Photos.GroupBy(_people.Of).Where(g => g.Key is not null).Select(g => $"{g.Key!.Name} {g.Count()}").ToList();
         SetStatus($"{_review!.Photos.Count - videoCount} photos, {videoCount} videos, {copies} album copies linked, indexed in {watch.ElapsedMilliseconds} ms"
-                  + $" ({_review.Photos.Count(p => p.IsWhatsApp)} WhatsApp, checked in {_whatsAppMs} ms; {_review.Photos.Count(p => p.IsFromPartner)} from partner)"
+                  + $" ({_review.Photos.Count(p => p.IsWhatsApp)} WhatsApp, checked in {_whatsAppMs} ms"
+                  + (named.Count > 0 ? $"; {string.Join(", ", named)}" : "") + ")"
                   + (undo > 0 ? $" · {undo} earlier deletes can be undone (z)" : ""));
         if (_review!.Photos.Count == 0)
         {
@@ -146,7 +150,7 @@ public partial class MainWindow : Window
             if (keys[i].StartsWith("type:", StringComparison.Ordinal))
             {
                 // Typing into the open overlay's text box.
-                var box = _overlay == Overlay.Picker ? PickerFilter : GoToBox;
+                var box = _overlay is Overlay.Picker or Overlay.Person ? PickerFilter : GoToBox;
                 box.Text += keys[i]["type:".Length..];
             }
             else if (OverlayOpen && Enum.TryParse<Key>(keys[i], out var key))
@@ -231,9 +235,9 @@ public partial class MainWindow : Window
             {
                 var loaded = BatchIndex.Load(_batchPath, python ? IndexOptions.Python : new IndexOptions());
                 var watch = Stopwatch.StartNew();
-                WhatsAppPhotos.Mark(loaded, _settings.PartnerCameras);
+                WhatsAppPhotos.Mark(loaded);
                 _whatsAppMs = watch.ElapsedMilliseconds;
-                return (loaded, python ? Review.Python(loaded) : Review.AlbumFirst(loaded, groupWhatsApp: _groupWhatsApp));
+                return (loaded, python ? Review.Python(loaded) : BuildReview(loaded));
             });
             _index = index;
             _review = review;
@@ -379,6 +383,19 @@ public partial class MainWindow : Window
                 break;
             case Command.GroupWhatsApp:
                 ToggleWhatsAppGrouping();
+                break;
+            case Command.NewPerson:
+                if (CurrentPhoto is not null)
+                    OpenOverlay(Overlay.NewPerson);
+                break;
+            case Command.AssignCamera:
+                if (CurrentPhoto is { CameraModel: null } noCamera)
+                    SetStatus(noCamera.IsWhatsApp ? "a WhatsApp photo has no camera" : "this photo has no camera model");
+                else if (CurrentPhoto is not null)
+                    OpenOverlay(Overlay.Person);
+                break;
+            case Command.GroupPeople:
+                TogglePeopleGrouping();
                 break;
             case Command.RotateRight:
                 Rotate(90);
@@ -815,40 +832,101 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// The WhatsApp or partner pill next to the counter, and the frame around the photo in the same
-    /// colour (green for WhatsApp, pink for partner sharing).
+    /// The WhatsApp pill and the name pill next to the counter, the frame around the photo in the same
+    /// colour (green for WhatsApp, the name's colour for someone's), and the camera top right.
     /// </summary>
     private void ShowSource(Photo? photo)
     {
         WhatsAppPill.Visibility = photo is { IsWhatsApp: true } ? Visibility.Visible : Visibility.Collapsed;
-        PartnerPill.Visibility = photo is { IsFromPartner: true } ? Visibility.Visible : Visibility.Collapsed;
+        var person = photo is null ? null : _people.Of(photo);
+        PersonPill.Visibility = person is null ? Visibility.Collapsed : Visibility.Visible;
+        if (person is not null)
+        {
+            PersonPill.Background = PersonBrush(person);
+            PersonPillText.Text = person.Name;
+            PersonPillText.Foreground = PersonTextBrush(person);
+        }
         var brush = photo is null ? null : SourceBrush(photo);
         PhotoFrame.Visibility = brush is null ? Visibility.Collapsed : Visibility.Visible;
         if (brush is not null)
             PhotoFrame.BorderBrush = brush;
+        CameraLabel.Text = photo is { IsWhatsApp: false, Camera: { } camera } ? camera : "";
     }
 
-    /// <summary>The frame colour for where a photo came from, or null for your own.</summary>
-    private static Brush? SourceBrush(Photo photo) =>
-        photo.IsWhatsApp ? WhatsAppBrush : photo.IsFromPartner ? PartnerBrush : null;
+    /// <summary>The frame colour for where a photo came from (WhatsApp, or whose it is), or null for your own.</summary>
+    private Brush? SourceBrush(Photo photo) =>
+        photo.IsWhatsApp ? WhatsAppBrush : _people.Of(photo) is { } person ? PersonBrush(person) : null;
 
-    /// <summary>
-    /// <c>W</c>: the loose WhatsApp photos in a section of their own at the end, or back between the
-    /// loose photos by date. The current photo stays on screen.
-    /// </summary>
-    private void ToggleWhatsAppGrouping()
+    private static Brush PersonBrush(Person person) => PersonBrushes[person.Color % PersonBrushes.Length];
+
+    // Dark text on the light colours (yellow, lime, cyan, orange), white on the others.
+    private static Brush PersonTextBrush(Person person) =>
+        PersonBrush(person) is SolidColorBrush { Color: var c } && 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 150 ? DarkText : Brushes.White;
+
+    private Review BuildReview(BatchIndex index) =>
+        Review.AlbumFirst(index, groupWhatsApp: _groupWhatsApp, groupOf: _groupPeople ? _people.GroupOf : null);
+
+    /// <summary>The review order built again (after a grouping or a name changed); the current photo stays on screen.</summary>
+    private void Reorder()
     {
         if (_review is not { IsPython: false } review || CurrentPhoto is not { } photo)
             return;
-        _groupWhatsApp = !_groupWhatsApp;
-        _review = Review.AlbumFirst(review.Index, groupWhatsApp: _groupWhatsApp);
+        _review = BuildReview(review.Index);
         _albumListState = null;
         _shownSection = null;
         _shown = null;
         GoTo(IndexOf(photo), 1, repeat: false, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>
+    /// <c>W</c>: the loose WhatsApp photos in a section of their own at the end, or back between the
+    /// loose photos by date.
+    /// </summary>
+    private void ToggleWhatsAppGrouping()
+    {
+        _groupWhatsApp = !_groupWhatsApp;
+        Reorder();
         SetStatus(_groupWhatsApp
-            ? $"WhatsApp photos grouped last ({review.Photos.Count(p => p.IsWhatsApp && !p.Deleted)} in all; those in an album stay there)"
+            ? $"WhatsApp photos grouped last ({_review!.Photos.Count(p => p.IsWhatsApp && !p.Deleted)} in all; those in an album stay there)"
             : "WhatsApp photos back between the loose photos, by date");
+    }
+
+    /// <summary><c>P</c>: within each album your own photos first, then each name's, each by date; or all by date.</summary>
+    private void TogglePeopleGrouping()
+    {
+        _groupPeople = !_groupPeople;
+        Reorder();
+        SetStatus(_groupPeople ? "grouped by name within each album: your own first, then each name's" : "back by date within each album");
+    }
+
+    /// <summary>
+    /// After a camera got a name: saved for every batch (not in scripted runs), and shown at once; with
+    /// grouping by name on, the order follows.
+    /// </summary>
+    private void PeopleChanged(string status)
+    {
+        if (_commandLine.Keys is null && !_commandLine.Bench)
+        {
+            try
+            {
+                _people.Save();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                SetStatus($"can't save the names: {e.Message}", error: true);
+                return;
+            }
+        }
+        if (_groupPeople)
+        {
+            Reorder();
+        }
+        else if (CurrentPhoto is not null)
+        {
+            _shown = null;
+            GoTo(_current, 1, repeat: false, Stopwatch.GetTimestamp());
+        }
+        SetStatus(status);
     }
 
     /// <summary>The album title in the middle of the screen for a second, fading out.</summary>

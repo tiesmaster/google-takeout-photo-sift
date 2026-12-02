@@ -34,8 +34,9 @@ public sealed record AlbumEntry(Album Album, Section? Section, int MemberCount, 
 /// The order photos are reviewed in. Album mode: albums first, ordered by the date of their first
 /// photo (decision 1); each photo appears once, in the first album it belongs to (decision 2), with
 /// the others as "also in"; then the loose photos (decision 11). Within a section by date taken, then
-/// file name. Loose photos received through WhatsApp come last, in a section of their own (unless
-/// <c>groupWhatsApp</c> is off); those in an album stay there. Python mode keeps rotate_viewer.py's order in one section, for comparing numbers.
+/// file name, or (with <c>groupOf</c>) first by group (whose photo it is), then by date. Loose photos
+/// received through WhatsApp come last, in a section of their own (unless <c>groupWhatsApp</c> is off);
+/// those in an album stay there. Python mode keeps rotate_viewer.py's order in one section, for comparing numbers.
 /// </summary>
 public sealed class Review
 {
@@ -91,9 +92,11 @@ public sealed class Review
 
     /// <summary>
     /// The album-first order. <paramref name="exifDate"/> supplies a date for photos without a sidecar
-    /// date (EXIF DateTimeOriginal by default); it's only called for those.
+    /// date (EXIF DateTimeOriginal by default); it's only called for those. <paramref name="groupOf"/>
+    /// groups the photos within each section (lowest first), each group by date.
     /// </summary>
-    public static Review AlbumFirst(BatchIndex index, Func<string, long?>? exifDate = null, bool groupWhatsApp = true)
+    public static Review AlbumFirst(BatchIndex index, Func<string, long?>? exifDate = null, bool groupWhatsApp = true,
+        Func<Photo, int>? groupOf = null)
     {
         exifDate ??= ReadExifDate;
         var albumsByFolder = index.Albums.ToDictionary(a => a.Folder, StringComparer.OrdinalIgnoreCase);
@@ -127,7 +130,7 @@ public sealed class Review
         var entries = new List<AlbumEntry>();
         void Add(Album? album, List<Photo> own, bool isWhatsApp = false)
         {
-            var ordered = own.OrderBy(p => taken[p] is null).ThenBy(p => taken[p])
+            var ordered = own.OrderBy(p => groupOf?.Invoke(p) ?? 0).ThenBy(p => taken[p] is null).ThenBy(p => taken[p])
                 .ThenBy(p => SidecarMatcher.Fold(p.Primary.Name), StringComparer.Ordinal)
                 .ThenBy(p => p.Primary.Folder, StringComparer.OrdinalIgnoreCase)
                 .ToList();
